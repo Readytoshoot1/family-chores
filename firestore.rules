@@ -1,0 +1,30 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() {
+      return request.auth == null ? '' :
+        request.auth.token.email == 'dad@family.example.com' ? 'dad' :
+        request.auth.token.email == 'mom@family.example.com' ? 'mom' :
+        request.auth.token.email == 'son@family.example.com' ? 'son' :
+        request.auth.token.email == 'daughter@family.example.com' ? 'daughter' : '';
+    }
+    function isParent() { return me() in ['dad', 'mom']; }
+
+    // 업무 목록: 가족은 읽기, 부모만 수정
+    match /config/tasks {
+      allow read: if me() != '';
+      allow write: if isParent();
+    }
+
+    // 평가: 부모는 전부 읽기, 자녀는 본인이 받았거나 쓴 것만 읽기. 쓰기는 본인 이름으로만.
+    match /evals/{id} {
+      allow read: if isParent()
+        || (me() != '' && (resource.data.child == me() || resource.data.author == me()));
+      allow create, update: if me() != ''
+        && request.resource.data.author == me()
+        && request.resource.data.child in ['son', 'daughter']
+        && id == string(request.resource.data.year) + '-' + request.resource.data.period
+              + '_' + request.resource.data.child + '_' + request.resource.data.author;
+    }
+  }
+}
