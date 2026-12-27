@@ -1,6 +1,12 @@
 import { createStore } from "./store.js";
 
 const ROLES = { dad: "아빠", mom: "엄마", son: "아들", daughter: "딸" };
+const FACES = { dad: "👨", mom: "👩", son: "👦", daughter: "👧" };
+const MOODS = ["😢", "😕", "🙂", "😊", "🤩"];
+// 업무 이름에 들어간 단어로 그림을 고름
+const ICONS = [["분리", "♻️"], ["쓰레기", "🗑️"], ["청소기", "🤖"], ["화장실", "🛁"], ["설거지", "🍽️"], ["설겆이", "🍽️"],
+  ["수건", "🧻"], ["빨래", "🧺"], ["신발", "👟"], ["화분", "🪴"], ["청소", "🧹"], ["요리", "🍳"]];
+const icon = (name) => ICONS.find(([word]) => name.includes(word))?.[1] ?? "✨";
 const CHILDREN = ["son", "daughter"];
 const AUTHORS = ["son", "daughter", "dad", "mom"];
 const PERIODS = [...Array.from({ length: 12 }, (_, i) => String(i + 1)), "y"];
@@ -52,10 +58,10 @@ const demoBanner = () => store.demo
 
 function loginView() {
   const picked = state.loginRole;
-  return `<h1>🏠 우리집 집안일 평가</h1>${demoBanner()}
-    <p class="center">누구세요?</p>
+  return `<div class="hero"><div class="logo">🏡</div><h1>우리집 집안일 평가</h1>
+    <p class="muted">올 한 해, 서로의 수고를 알아봐 주세요</p></div>${demoBanner()}
     <div class="roles">${Object.entries(ROLES).map(([k, v]) =>
-      `<button data-act="pick" data-v="${k}" class="${picked === k ? "on" : ""}">${v}</button>`).join("")}</div>
+      `<button data-act="pick" data-v="${k}" data-role="${k}" class="${picked === k ? "on" : ""}"><span>${FACES[k]}</span>${v}</button>`).join("")}</div>
     ${picked && !store.demo ? `<form id="login" class="card">
       <input class="full" type="password" name="pw" placeholder="${ROLES[picked]} 비밀번호" autocomplete="current-password" required>
       <p></p><button class="primary">로그인</button></form>` : ""}`;
@@ -84,9 +90,9 @@ function evalView() {
     const score = mine?.items[t.id]?.score;
     const ref = refs.map((a) => `${ROLES[a]}${a === child ? "(본인)" : ""} ${show(findEval(child, a)?.items[t.id]?.score)}`).join(" · ");
     return `<div class="task" data-id="${esc(t.id)}" data-score="${score ?? ""}">
-      <b>${esc(t.name)}</b>${ref ? `<p class="muted">${ref}</p>` : ""}
+      <b>${icon(t.name)} ${esc(t.name)}</b>${ref ? `<p class="muted">${ref}</p>` : ""}
       <div class="scores">${[1, 2, 3, 4, 5].map((n) =>
-        `<button data-act="score" data-v="${n}" class="${score === n ? "on" : ""}">${n}</button>`).join("")}</div>
+        `<button data-act="score" data-v="${n}" class="${score === n ? "on" : ""}"><span>${MOODS[n - 1]}</span>${n}</button>`).join("")}</div>
     </div>`;
   }).join("");
   const comments = refs.map((a) => {
@@ -115,14 +121,14 @@ function resultCard(child) {
   const months = PERIODS.map((p) => [p, finalPoints(child, p)]).filter(([, v]) => v !== null);
   const yearAvg = months.length ? Math.round(months.reduce((s, [, v]) => s + v, 0) / months.length) : null;
 
-  return `<div class="card">
-    <h2>${ROLES[child]}</h2>
-    <div class="row center">
-      <div><div class="muted">${periodName(state.period)} 최종</div><div class="big">${show(finalPoints(child, state.period))}</div></div>
-      <div><div class="muted">${state.year}년 평균</div><div class="big">${show(yearAvg)}</div></div>
-    </div>
+  const ring = (label, v) => `<div><div class="muted">${label}</div>
+    <div class="ring" style="--p:${v ?? 0}"><strong>${show(v)}</strong></div></div>`;
+
+  return `<div class="card" data-role="${child}">
+    <h2>${FACES[child]} ${ROLES[child]}</h2>
+    <div class="rings">${ring(`${periodName(state.period)} 최종`, finalPoints(child, state.period))}${ring(`${state.year}년 평균`, yearAvg)}</div>
     <table><tr><th>업무</th>${AUTHORS.map((a) => `<th>${ROLES[a]}</th>`).join("")}</tr>
-      ${[...tasks].map(([id, name]) => `<tr><td>${esc(name)}</td>${evals.map((e) =>
+      ${[...tasks].map(([id, name]) => `<tr><td>${icon(name)} ${esc(name)}</td>${evals.map((e) =>
         `<td>${show(e?.items[id]?.score)}</td>`).join("")}</tr>`).join("")}
     </table>
     ${evals.map((e) => e?.comment ? `<p class="comment">💬 ${ROLES[e.author]}: ${esc(e.comment)}</p>` : "").join("")}
@@ -144,12 +150,13 @@ const tasksView = () => CHILDREN.map((c) => `<div class="card">
 </div>`).join("") + `<p class="muted center">이름은 고친 뒤 바깥을 누르면 저장돼요.</p>`;
 
 function render() {
+  document.body.dataset.role = state.role ?? "";
   if (!state.role) { $app.innerHTML = loginView(); return; }
   const tabs = isParent()
     ? { eval: "점수 주기", result: "결과 보기", tasks: "업무 관리" }
     : { eval: "평가하기", result: "결과 보기" };
   const views = { eval: evalView, result: resultView, tasks: tasksView };
-  $app.innerHTML = `<header><strong>${ROLES[state.role]}님, 안녕하세요</strong>
+  $app.innerHTML = `<header><div class="me"><span class="avatar">${FACES[state.role]}</span>${ROLES[state.role]}님, 안녕하세요</div>
       <button data-act="logout">로그아웃</button></header>${demoBanner()}
     <nav class="tabs">${Object.entries(tabs).map(([k, v]) =>
       `<button data-act="tab" data-v="${k}" class="${state.tab === k ? "on" : ""}">${v}</button>`).join("")}</nav>
